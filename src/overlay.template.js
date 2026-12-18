@@ -1,28 +1,48 @@
 (() => {
   const CURRENT_PATCH_VERSION = __PATCH_VERSION__;
+  function getNativeUiLang() {
+    try {
+      return window.chrome?.i18n?.getUILanguage?.() || '';
+    } catch {
+      return '';
+    }
+  }
+  function shouldPauseForNativeNonChinese() {
+    if (window.__antigravityNativeI18nEnabled !== true) return false;
+    const uiLang = getNativeUiLang();
+    return Boolean(uiLang && !/^zh/i.test(uiLang));
+  }
+  function cleanupOverlay() {
+    if (window.__antigravityZhPatchObserver) {
+      try { window.__antigravityZhPatchObserver.disconnect(); } catch {}
+      window.__antigravityZhPatchObserver = null;
+    }
+    if (window.__antigravityTitleInterval) {
+      try { clearInterval(window.__antigravityTitleInterval); } catch {}
+      window.__antigravityTitleInterval = null;
+    }
+    if (window.__antigravityIdleInterval) {
+      try { clearInterval(window.__antigravityIdleInterval); } catch {}
+      window.__antigravityIdleInterval = null;
+    }
+    if (window.__antigravityHoverCleanup) {
+      try { window.__antigravityHoverCleanup(); } catch {}
+      window.__antigravityHoverCleanup = null;
+    }
+  }
+  if (shouldPauseForNativeNonChinese()) {
+    cleanupOverlay();
+    window.__antigravityZhPatchInstalled = CURRENT_PATCH_VERSION;
+    return;
+  }
   if (
     window.__antigravityZhPatchInstalled === CURRENT_PATCH_VERSION &&
     window.__antigravityZhPatchObserver &&
-    document.documentElement.lang === 'zh-CN'
+    (window.__antigravityNativeI18nEnabled === true ? true : document.documentElement.lang === 'zh-CN')
   ) {
     return;
   }
-  if (window.__antigravityZhPatchObserver) {
-    try { window.__antigravityZhPatchObserver.disconnect(); } catch {}
-    window.__antigravityZhPatchObserver = null;
-  }
-  if (window.__antigravityTitleInterval) {
-    try { clearInterval(window.__antigravityTitleInterval); } catch {}
-    window.__antigravityTitleInterval = null;
-  }
-  if (window.__antigravityIdleInterval) {
-    try { clearInterval(window.__antigravityIdleInterval); } catch {}
-    window.__antigravityIdleInterval = null;
-  }
-  if (window.__antigravityHoverCleanup) {
-    try { window.__antigravityHoverCleanup(); } catch {}
-    window.__antigravityHoverCleanup = null;
-  }
+  cleanupOverlay();
   window.__antigravityZhPatchInstalled = CURRENT_PATCH_VERSION;
 
   // ========== 1. Unified Super-Dictionary (v2.26.0, 4,960+ Exact + 338 Cascading Regexes) ==========
@@ -463,6 +483,7 @@
   // ========== 4. Native Context Menu & Cascading Submenu Interception (Zero-ASAR IPC Pre-Hook) ==========
   window.__antigravityContextMenuTranslate = function(lbl) {
     if (!lbl || typeof lbl !== 'string') return lbl;
+    if (shouldPauseForNativeNonChinese()) return lbl;
     const tr = translateCoreUnit(lbl.trim());
     return tr || lbl;
   };
@@ -815,14 +836,20 @@
   }
 
   function run() {
-    try {
-      document.documentElement.lang = 'zh-CN';
-    } catch {}
+    if (shouldPauseForNativeNonChinese()) {
+      cleanupOverlay();
+      return;
+    }
+    if (window.__antigravityNativeI18nEnabled !== true) {
+      try {
+        document.documentElement.lang = 'zh-CN';
+      } catch {}
+    }
 
     try {
       translateSubtree(document);
     } catch (err) {
-      console.warn('[antigravity-zh-patch v3.0] Initial scan error:', err);
+      console.warn('[antigravity-zh-patch v4.0] Initial scan error:', err);
     }
 
     try {
@@ -862,7 +889,7 @@
         attributeFilter: ['aria-label', 'title', 'placeholder', 'alt', 'data-tooltip'],
       });
     } catch (err) {
-      console.error('[antigravity-zh-patch v3.0] Failed to bind MutationObserver:', err);
+      console.error('[antigravity-zh-patch v4.0] Failed to bind MutationObserver:', err);
     }
 
     // Hover & ContextMenu quick portal scanner (100ms throttled + 45ms debounced)
@@ -893,6 +920,10 @@
 
     // Low-frequency 15s idle fallback scan
     window.__antigravityIdleInterval = setInterval(() => {
+      if (shouldPauseForNativeNonChinese()) {
+        cleanupOverlay();
+        return;
+      }
       if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(() => translateSubtree(document), { timeout: 4000 });
       } else {

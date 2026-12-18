@@ -13,6 +13,8 @@ const PATCH_SCRIPT_PATH = path.join(ROOT_DIR, 'bin', 'antigravity-zh-patch.js');
 const BUILD_SCRIPT_PATH = path.join(ROOT_DIR, 'tools', 'build.js');
 const INSTALL_SH_PATH = path.join(ROOT_DIR, 'install.sh');
 const INSTALL_BAT_PATH = path.join(ROOT_DIR, 'install.bat');
+const UNINSTALL_SH_PATH = path.join(ROOT_DIR, 'uninstall.sh');
+const vm = require('vm');
 
 let failures = 0;
 function test(name, fn) {
@@ -30,7 +32,7 @@ async function runTests() {
   console.log('Starting Antigravity Chinese CDP Test Suite...\n');
 
   // Group 1: Dictionary & Modern Developer Terminology
-  console.log('[1/5] Checking Dictionary & Modern Developer Terminology...');
+  console.log('[1/6] Checking Dictionary & Modern Developer Terminology...');
   test('dict/zh-CN.json should exist and be valid JSON', () => {
     assert(fs.existsSync(DICT_PATH), 'dict file must exist');
     const content = fs.readFileSync(DICT_PATH, 'utf8');
@@ -71,7 +73,7 @@ async function runTests() {
   });
 
   // Group 2: Template and Build Pipeline
-  console.log('\n[2/5] Testing Template & Build Toolchain...');
+  console.log('\n[2/6] Testing Template & Build Toolchain...');
   test('src/overlay.template.js must have required placeholders', () => {
     assert(fs.existsSync(TEMPLATE_PATH), 'Template must exist');
     const tpl = fs.readFileSync(TEMPLATE_PATH, 'utf8');
@@ -98,7 +100,7 @@ async function runTests() {
   });
 
   // Group 3: Cross-Platform DevToolsActivePort Port Detection
-  console.log('\n[3/5] Testing Cross-Platform Port Discovery Logic...');
+  console.log('\n[3/6] Testing Cross-Platform Port Discovery Logic...');
   test('DevToolsActivePort path candidates generation and case-sensitivity', () => {
     const patchContent = fs.readFileSync(PATCH_SCRIPT_PATH, 'utf8');
     assert(patchContent.includes('DevToolsActivePort'), 'Script must handle DevToolsActivePort');
@@ -130,7 +132,7 @@ async function runTests() {
   });
 
   // Group 4: Adaptive Backoff and Power Efficiency
-  console.log('\n[4/5] Testing Adaptive Backoff and Event Wakeup Logic...');
+  console.log('\n[4/6] Testing Adaptive Backoff and Event Wakeup Logic...');
   test('Watch daemon should define FAST_INTERVAL and BACKOFF_INTERVAL', () => {
     const patchContent = fs.readFileSync(PATCH_SCRIPT_PATH, 'utf8');
     assert(patchContent.includes('FAST_INTERVAL_MS = 2000'), 'Must define fast interval of 2000ms');
@@ -146,7 +148,7 @@ async function runTests() {
   });
 
   // Group 5: Installation Scripts & Rules Sync
-  console.log('\n[5/5] Testing Installation Scripts & Rules Sync...');
+  console.log('\n[5/6] Testing Installation Scripts & Rules Sync...');
   test('install.sh should pass bash syntax validation', () => {
     execFileSync('bash', ['-n', INSTALL_SH_PATH]);
   });
@@ -175,6 +177,144 @@ async function runTests() {
     assert(batContent.includes('--with-rules'), 'install.bat must support --with-rules');
     assert(batContent.includes('--once'), 'install.bat must support --once');
   });
+
+  // Group 6: v4.0 Native i18n Unlocker, CDP Verification & macOS Takeover Guards
+  console.log('\n[6/6] Testing v4.0 Hybrid Native i18n, Port Verification & Takeover Guards...');
+  const patchMod = require(PATCH_SCRIPT_PATH);
+
+  test('uninstall.sh should pass bash syntax validation', () => {
+    execFileSync('bash', ['-n', UNINSTALL_SH_PATH]);
+  });
+
+  test('enableNativeI18nInMainJs should patch Antigravity 2.41 inline storage variant', () => {
+    const sample = 'const fa=x7e({enabled:b7e(U,()=>ca.then(Bb=>Bb.storageService)),appConfigLocale:window.__APP_CONFIG__?.locale||void 0});';
+    const res = patchMod.enableNativeI18nInMainJs(sample, 'zh-CN');
+    assert.strictEqual(res.patched, true);
+    assert.strictEqual(res.matchCount, 1);
+    assert(res.source.includes('enabled:true'));
+    assert(res.source.includes('window.__antigravityNativeI18nEnabled=true'));
+    assert(res.source.includes('"zh-CN"'));
+    new vm.Script(res.source);
+  });
+
+  test('enableNativeI18nInMainJs should patch Antigravity 2.42 shared storageService variant', () => {
+    const sample = 'const fa=x7e({enabled:b7e(U,aa),storageService:aa(),appConfigLocale:window.__APP_CONFIG__?.locale||void 0});';
+    const res = patchMod.enableNativeI18nInMainJs(sample, 'zh-CN');
+    assert.strictEqual(res.patched, true);
+    assert.strictEqual(res.matchCount, 1);
+    assert(res.source.includes('enabled:true,storageService:aa()'));
+    assert(res.source.includes('window.__antigravityNativeI18nEnabled=true'));
+    new vm.Script(res.source);
+  });
+
+  test('enableNativeI18nInMainJs should reject ambiguous duplicate matches and non-matches', () => {
+    const unit = 'x7e({enabled:b7e(U,aa),storageService:aa(),appConfigLocale:window.__APP_CONFIG__?.locale||void 0})';
+    const dup = patchMod.enableNativeI18nInMainJs(`${unit};${unit};`, 'zh-CN');
+    assert.strictEqual(dup.patched, false);
+    assert.strictEqual(dup.matchCount, 2);
+    assert.strictEqual(dup.source, `${unit};${unit};`);
+
+    const none = patchMod.enableNativeI18nInMainJs('console.log("legacy");', 'zh-CN');
+    assert.strictEqual(none.patched, false);
+    assert.strictEqual(none.matchCount, 0);
+  });
+
+  test('parseElapsedSeconds should handle macOS BSD etime formats', () => {
+    assert.strictEqual(patchMod.parseElapsedSeconds('00:05'), 5);
+    assert.strictEqual(patchMod.parseElapsedSeconds('01:23'), 83);
+    assert.strictEqual(patchMod.parseElapsedSeconds('02:03:04'), 7384);
+    assert.strictEqual(patchMod.parseElapsedSeconds('1-02:03:04'), 93784);
+    assert.strictEqual(patchMod.parseElapsedSeconds('12'), 12);
+    assert(Number.isNaN(patchMod.parseElapsedSeconds('invalid')));
+  });
+
+  test('shouldTakeoverMacosProcess should enforce all 5 safety locks', () => {
+    const baseProc = {
+      pid: 4242,
+      uptimeSec: 4,
+      args: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    };
+    const freshState = () => ({ lastTs: 0, failCount: 0, handledPids: new Set() });
+
+    assert.strictEqual(patchMod.shouldTakeoverMacosProcess(baseProc, freshState(), 10000, {}).takeover, true);
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess(baseProc, freshState(), 10000, { ANTIGRAVITY_ZH_NO_TAKEOVER: '1' }).reason,
+      'disabled-by-env'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess({ ...baseProc, args: baseProc.args + ' --remote-debugging-port=0' }, freshState(), 10000, {}).reason,
+      'already-has-cdp-flag'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess({ ...baseProc, uptimeSec: 0 }, freshState(), 10000, {}).reason,
+      'too-early'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess({ ...baseProc, uptimeSec: 16 }, freshState(), 10000, {}).reason,
+      'session-already-active'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess(baseProc, { lastTs: 0, failCount: 0, handledPids: new Set([4242]) }, 10000, {}).reason,
+      'pid-already-handled'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess(baseProc, { lastTs: 8000, failCount: 1, handledPids: new Set() }, 10000, {}).reason,
+      'cooldown'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess(baseProc, { lastTs: 10000, failCount: 3, handledPids: new Set() }, 50000, {}).reason,
+      'cooldown'
+    );
+    assert.strictEqual(
+      patchMod.shouldTakeoverMacosProcess(baseProc, { lastTs: 10000, failCount: 3, handledPids: new Set() }, 75000, {}).takeover,
+      true
+    );
+  });
+
+  test('isInjectableTargetUrl should skip splash/blank pages and allow app pages', () => {
+    assert.strictEqual(patchMod.isInjectableTargetUrl('data:text/html,<h1>splash</h1>'), false);
+    assert.strictEqual(patchMod.isInjectableTargetUrl('about:blank'), false);
+    assert.strictEqual(patchMod.isInjectableTargetUrl('devtools://devtools/bundled/inspector.html'), false);
+    assert.strictEqual(patchMod.isInjectableTargetUrl('http://127.0.0.1:54321/'), true);
+    assert.strictEqual(patchMod.isInjectableTargetUrl('http://localhost:54321/index.html'), true);
+  });
+
+  // Async unit tests for verifyCdpPort (deterministic, works in sandbox & CI)
+  const originalFetch = globalThis.fetch;
+  try {
+    let seenUrl = '';
+    globalThis.fetch = async (url) => {
+      seenUrl = url;
+      return { ok: true, json: async () => ({ status: 'ok' }) };
+    };
+    const rejected = await patchMod.verifyCdpPort(54750, 800);
+    assert.strictEqual(rejected, null, 'non-CDP JSON response must be rejected');
+    assert.strictEqual(seenUrl, 'http://127.0.0.1:54750/json/version');
+    console.log('  [PASS] verifyCdpPort should reject non-CDP loopback HTTP ports');
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        Browser: 'Chrome/144.0.0.0',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:12345/devtools/browser/mock',
+      }),
+    });
+    const accepted = await patchMod.verifyCdpPort(12345, 800);
+    assert(accepted && accepted.port === 12345 && accepted.browser === 'Chrome/144.0.0.0');
+    console.log('  [PASS] verifyCdpPort should accept genuine CDP /json/version endpoints');
+
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
+    assert.strictEqual(await patchMod.verifyCdpPort(12345, 800), null);
+    assert.strictEqual(await patchMod.verifyCdpPort(0, 800), null);
+    assert.strictEqual(await patchMod.verifyCdpPort(70000, 800), null);
+    console.log('  [PASS] verifyCdpPort should reject HTTP errors and invalid port ranges');
+  } catch (err) {
+    failures++;
+    console.error('  [FAIL] verifyCdpPort unit checks failed');
+    console.error(`    ${err.message}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 
   console.log('\n========================================');
   if (failures === 0) {

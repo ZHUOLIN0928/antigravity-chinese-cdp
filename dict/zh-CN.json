@@ -1,7 +1,7 @@
 {
   "version": "3.3.0",
   "target": "Google Antigravity v2.34.0+",
-  "exact_count": 6106,
+  "exact_count": 6112,
   "patterns_count": 410,
   "exact": {
     "9222": "9222",
@@ -6109,7 +6109,13 @@
     "VS Code Keyboard Shortcuts": "VS Code 键盘快捷键",
     "Inspect live bindings or record custom key chords filtered to": "查看现有快捷键或录制自定义组合键，列表仅显示前缀为",
     "Managed by application menu": "由应用菜单管理",
-    "Terminal: Select All": "终端：全选"
+    "Terminal: Select All": "终端：全选",
+    "Knowledge Work mode": "知识工作模式",
+    "Software Engineering mode": "软件工程模式",
+    "Switch to Knowledge Work": "切换至知识工作",
+    "Switch to Software Engineering": "切换至软件工程",
+    "Choose an interface layout": "选择界面布局",
+    "Select interface layout": "选择界面布局"
   },
   "patterns": [
     {

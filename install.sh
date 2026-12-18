@@ -157,6 +157,36 @@ EOF
 
   launchctl bootstrap "gui/$(id -u)" "$PLIST_FILE" 2>/dev/null || launchctl load "$PLIST_FILE" 2>/dev/null || true
 else
+  # Linux: configure user-level .desktop launcher with loopback CDP flags (Antigravity 2.33+)
+  USER_DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  USER_DESKTOP_FILE="$USER_DESKTOP_DIR/antigravity.desktop"
+  for sys_desktop in "$USER_DESKTOP_FILE" "/usr/share/applications/antigravity.desktop" "/usr/local/share/applications/antigravity.desktop"; do
+    if [ -f "$sys_desktop" ]; then
+      mkdir -p "$USER_DESKTOP_DIR"
+      if [ "$sys_desktop" != "$USER_DESKTOP_FILE" ]; then
+        cp "$sys_desktop" "$USER_DESKTOP_FILE"
+      fi
+      node -e '
+        const fs = require("fs");
+        const p = process.argv[1];
+        const content = fs.readFileSync(p, "utf8");
+        const out = content.split(/\r?\n/).map((line) => {
+          if (!line.startsWith("Exec=")) return line;
+          let updated = line.replace(/\s+--remote-debugging-address=\S+/g, "").replace(/\s+--remote-debugging-port=\S+/g, "");
+          const flags = " --remote-debugging-address=127.0.0.1 --remote-debugging-port=0";
+          if (/\s%[uUfF]\b/.test(updated)) {
+            updated = updated.replace(/(\s%[uUfF]\b)/, flags + "$1");
+          } else {
+            updated += flags;
+          }
+          return updated;
+        }).join("\n");
+        fs.writeFileSync(p, out, "utf8");
+      ' "$USER_DESKTOP_FILE" 2>/dev/null || true
+      break
+    fi
+  done
+
   # Linux background process
   pkill -f "antigravity-zh-patch.js --watch" 2>/dev/null || true
   LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/antigravity-zh-patch"
@@ -165,18 +195,25 @@ else
 fi
 
 if [ "$IS_AGENT" -eq 1 ]; then
-  echo '{"status":"success","daemon":"running","installed_path":"'"$BIN_DST"'","os":"'"$OS_TYPE"'","with_rules":'"$RULES_WRITTEN"'}'
+  echo '{"status":"success","version":"4.0.0","daemon":"running","installed_path":"'"$BIN_DST"'","os":"'"$OS_TYPE"'","with_rules":'"$RULES_WRITTEN"'}'
 else
   echo "============================================================"
-  echo " Antigravity Chinese CDP 守护进程已成功安装并启动！"
+  echo " Antigravity Chinese CDP v4.0.0 守护进程已成功安装并启动！"
   echo "============================================================"
-  echo " 1. 运行状态: 正在后台监听 Antigravity 进程与版本变动"
-  echo " 2. 注入方式: Chrome DevTools Protocol (CDP) 纯内存热注入"
-  echo " 3. 应用完整性: 零修改 app.asar、零破坏数字签名、零钥匙串弹窗"
-  echo " 4. 端口探测: Chromium DevToolsActivePort 原生探测 + 自适应退避"
-  echo " 5. 卸载方法: 运行 ./uninstall.sh 即可彻底移除"
+  echo " 1. 双模汉化: 2.41+/2.42+ 自动解锁官方内置 30 语言 (默认 zh-CN) + 边角补丁"
+  echo "              2.18–2.40 自动降级经典 DOM 词库注入"
+  echo " 2. 应用完整性: 零修改 app.asar、零破坏数字签名、零钥匙串弹窗"
+  echo " 3. 端口探测: DevToolsActivePort + /json/version 真实校验 + 自适应退避"
+  if [ "$OS_TYPE" = "Darwin" ]; then
+    echo " 4. 无感接管: 已开启 macOS 2.33+ 首启自动带参接管（不打断当前对话）"
+    echo "              若当前窗口未带调试端口，保存后 Cmd+Q 重开官方图标即可生效"
+  else
+    echo " 4. 启动器适配: 已为用户级 .desktop 快捷方式附加本地 CDP 参数"
+  fi
+  echo " 5. 诊断命令: node $BIN_DST --status"
+  echo " 6. 卸载方法: 运行 ./uninstall.sh 即可彻底移除"
   if [ "$WITH_RULES" -eq 1 ]; then
-    echo " 6. 智能体规范: 已关联写入 ~/.gemini/config/AGENTS.md"
+    echo " 7. 智能体规范: 已关联写入 ~/.gemini/config/AGENTS.md"
   fi
   echo "============================================================"
 fi

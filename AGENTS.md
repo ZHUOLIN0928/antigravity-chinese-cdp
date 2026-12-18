@@ -58,8 +58,11 @@ chmod +x ./install.sh && ./install.sh --agent --with-rules
 
 智能体可通过以下命令自检汉化守护状态：
 
-### 检查守护进程是否存在
+### 检查守护进程与 CDP 状态
 ```bash
+# 推荐：一键输出进程、CDP 端口与双模状态 JSON（Antigravity 2.33+ 未带调试端口时退出码为 2）
+node ~/.antigravity-zh-cdp/bin/antigravity-zh-patch.js --status
+
 # macOS / Linux
 ps -ef | grep "[a]ntigravity-zh-patch.js"
 
@@ -76,10 +79,14 @@ tail -n 20 ~/Library/Logs/AntigravityZhPatch/zhpatch.log
 tail -n 20 ~/.local/state/antigravity-zh-patch/zhpatch.log
 ```
 
-若日志中出现以下条目，即代表注入正常运转：
+若日志中出现以下条目，即代表注入或官方内置 i18n 解锁正常运转：
 ```text
-[Injected] Target: "Antigravity" (...) - Chinese patch applied and observer active.
+[NativeI18n] Target: "Antigravity" (...) - Built-in official i18n unlocked (default: zh-CN).
+[Injected:hybrid] Target: "Antigravity" (...) - Chinese patch applied and observer active.
+[Injected:overlay] Target: "Antigravity" (...) - Chinese patch applied and observer active.
 ```
+
+> **提示（Antigravity 2.33+）**：若 `--status` 返回 `"diagnosis": "running-without-cdp-port"`，请勿强杀进程；提醒用户在保存工作后正常退出并重开客户端（macOS 守护进程会在首启 1–15 秒内自动零侵入带参接管），或仅在用户明确允许时调用 `--relaunch`。
 
 ---
 

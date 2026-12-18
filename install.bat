@@ -63,15 +63,31 @@ if "%RUN_ONCE%"=="1" (
     exit /b 0
 )
 
+REM Configure user shortcuts (Desktop / Start Menu) with loopback CDP flags (Antigravity 2.33+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ws = New-Object -ComObject WScript.Shell; " ^
+  "$roots = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')); " ^
+  "foreach ($r in $roots) { " ^
+  "  if (Test-Path $r) { " ^
+  "    Get-ChildItem -Path $r -Recurse -Filter 'Antigravity.lnk' -ErrorAction SilentlyContinue | ForEach-Object { " ^
+  "      $s = $ws.CreateShortcut($_.FullName); " ^
+  "      $a = ($s.Arguments -replace '\s*--remote-debugging-address=\S+', '' -replace '\s*--remote-debugging-port=\S+', '').Trim(); " ^
+  "      $s.Arguments = ($a + ' --remote-debugging-address=127.0.0.1 --remote-debugging-port=0').Trim(); " ^
+  "      $s.Save(); " ^
+  "    } " ^
+  "  } " ^
+  "}" >nul 2>nul
+
 taskkill /F /FI "WINDOWTITLE eq AntigravityZhPatchDaemon*" >nul 2>nul
 
-echo [信息] 正在启动 Antigravity Chinese CDP 守护进程...
+echo [信息] 正在启动 Antigravity Chinese CDP v4.0.0 守护进程...
 start "AntigravityZhPatchDaemon" /min node "%BIN_DST%" --watch
 
 echo ============================================================
-echo  Antigravity Chinese CDP 守护进程已启动！
-echo  运行方式: 后台监听 Chrome DevTools Protocol 内存热注入
-echo  特性支持: DevToolsActivePort 原生探测 + 自适应退避省电
-echo  无需重启客户端，无需修改安装包文件。
+echo  Antigravity Chinese CDP v4.0.0 守护进程已启动！
+echo  双模汉化: 2.41+/2.42+ 解锁官方内置 30 语言 (默认 zh-CN) + 边角补丁
+echo  特性支持: DevToolsActivePort 校验 + 快捷方式 CDP 参数 + 自适应退避
+echo  诊断命令: node "%BIN_DST%" --status
+echo  无需修改安装包文件，保存工作后重新通过快捷方式打开客户端即可生效。
 echo ============================================================
 endlocal
